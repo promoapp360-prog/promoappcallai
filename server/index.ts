@@ -1,0 +1,78 @@
+import express from "express";
+import session from "express-session";
+import connectPg from "connect-pg-simple";
+import path from "node:path";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import { assertConfig, config } from "./config.js";
+import { pool } from "./db.js";
+import { webhookRouter } from "./routes/webhook.js";
+import { adminRouter } from "./routes/admin.js";
+import { startJobs } from "./jobs.js";
+
+process.env.TZ ??= "Europe/Rome";
+z.config(z.locales.it()); // messaggi di validazione in italiano
+assertConfig();
+
+const app = express();
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+
+app.get("/api/health", (_req, res) => {
+  res.json({ ok: true });
+});
+
+// Il webhook legge il corpo grezzo: va registrato prima di qualsiasi parser JSON.
+app.use(webhookRouter);
+
+const PgStore = connectPg(session);
+app.use(
+  "/api",
+  session({
+    store: new PgStore({ pool, tableName: "admin_sessions", createTableIfMissing: true, pruneSessionInterval: false }),
+    name: "pa_admin",
+    secret: config.sessionSecret,
+    resave: false,
+    saveUninitialized: false,
+    cookie: { httpOnly: true, sameSite: "lax", secure: config.isProd, maxAge: 7 * 24 * 60 * 60 * 1000 },
+  }),
+  adminRouter,
+);
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+async function start() {
+  if (config.isProd) {
+    const publicDir = path.join(here, "public");
+    app.use(express.static(publicDir, { index: false, maxAge: "1h" }));
+    app.get(/^\/(?!api\/|webhook\/).*/, (_req, res) => res.sendFile(path.join(publicDir, "index.html")));
+  } else {
+    const { createServer } = await import("vite");
+    const vite = await createServer({
+      configFile: path.join(here, "..", "vite.config.ts"),
+      server: { middlewareMode: true },
+      appType: "custom",
+    });
+    app.use(vite.middlewares);
+    app.get(/^\/(?!api\/|webhook\/).*/, async (req, res, next) => {
+      try {
+        const file = path.join(here, "..", "client", "index.html");
+        const html = await vite.transformIndexHtml(req.originalUrl, fs.readFileSync(file, "utf8"));
+        res.status(200).set({ "Content-Type": "text/html" }).end(html);
+      } catch (e) {
+        next(e);
+      }
+    });
+  }
+
+  startJobs();
+  app.listen(config.port, "0.0.0.0", () => {
+    console.log(`PromoApp AI Call in ascolto sulla porta ${config.port}`);
+  });
+}
+
+start().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
