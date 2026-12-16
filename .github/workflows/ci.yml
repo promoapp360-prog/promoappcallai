@@ -1,0 +1,75 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://ci:ci@localhost:5432/ci
+      SESSION_SECRET: ci-only-not-a-secret-0123456789abcdef
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Controllo tipi
+        run: npm run check
+      - name: Schema database
+        run: npm run db:push -- --force
+      - name: Dati iniziali (due volte, deve essere idempotente)
+        run: npm run seed && npm run seed
+      - name: Test
+        run: npm test
+      - name: Build produzione
+        run: npm run build
+      - name: Avvio, health check e webhook senza firma
+        run: |
+          PORT=5000 NODE_ENV=production node dist/index.js &
+          ok=0
+          for i in $(seq 1 20); do
+            curl -fs http://localhost:5000/api/health && { ok=1; break; }
+            sleep 1
+          done
+          test "$ok" = "1" || { echo "Il server non risponde su /api/health"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:5000/webhook/kapso -H 'Content-Type: application/json' -d '{}')
+          test "$code" = "401" || { echo "Atteso 401, ricevuto $code"; exit 1; }
+      - name: Dipendenze vulnerabili (solo avviso)
+        run: npm audit --omit=dev --audit-level=high || true
+
+  segreti:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
