@@ -51,7 +51,8 @@ async function start() {
     const { createServer } = await import("vite");
     const vite = await createServer({
       configFile: path.join(here, "..", "vite.config.ts"),
-      server: { middlewareMode: true },
+      // allowedHosts: l'anteprima di Replit usa un dominio casuale (*.replit.dev). Solo in sviluppo.
+      server: { middlewareMode: true, allowedHosts: true },
       appType: "custom",
     });
     app.use(vite.middlewares);
