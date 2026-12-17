@@ -86,8 +86,8 @@ export async function acceptInbound(msg: InboundMessage): Promise<(() => Promise
 }
 
 /**
- * Registra un messaggio scritto a mano da una persona con l'app WhatsApp Business.
- * Da quel momento l'assistente tace su quella chat per HUMAN_PAUSE_HOURS ore.
+ * Registra un messaggio inviato dall'app WhatsApp Business (a mano o automatico).
+ * In modalità "dopo_staff" serve a capire se lo staff ha già risposto (vedi staffOrNewerMessage).
  */
 export async function recordHumanReply(reply: HumanReply): Promise<boolean> {
   const [tenant] = await db

@@ -98,9 +98,12 @@ Le conversazioni si vedono in **Pannello → Conversazioni**.
 - **Dopo aver cambiato i Secrets di Replit bisogna ripubblicare**: il servizio pubblicato legge i Secrets solo alla pubblicazione.
 - **Numero di prova (Sandbox) e numero vero sono righe diverse** in Phone numbers: il webhook va creato su quello giusto.
 - **Le prove si fanno da un altro telefono**, non dal numero dell'attività.
+- **Il Phone number ID nella scheda va controllato dopo il salvataggio**: è capitato che restasse quello del numero di prova (nei log: `nessun cliente attivo per phone_number_id`).
+- **Con "Prima lo staff" la risposta arriva dopo i minuti di attesa**: non giudicare la prova prima. Il messaggio di benvenuto automatico dell'app WhatsApp Business non blocca l'assistente.
 
 ## Aggiornare il servizio quando cambia il codice
 
 1. Nella Shell di Replit: `git fetch origin && git reset --hard origin/main` (il semplice "pull" non funziona per via dei salvataggi automatici di Replit).
 2. Se è cambiato il database (nuove colonne o tabelle): `npm run db:push`.
-3. **Ripubblica** (Deployments → Republish) e controlla che `https://promo-app-ai-call.replit.app/api/health` risponda `{"ok":true}`.
+3. **Ripubblica** (Deployments → Republish). Se è cambiato il database, Replit chiede di confermare la modifica sul sito: controlla che sia solo quella prevista.
+4. Controlla che `https://promo-app-ai-call.replit.app/api/health` risponda `{"ok":true}`.
