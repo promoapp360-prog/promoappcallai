@@ -9,6 +9,11 @@ export const webhookRouter = Router();
 webhookRouter.post("/webhook/kapso", express.raw({ type: "*/*", limit: "512kb" }), async (req, res) => {
   const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   if (!verifySignature(raw, req.get("X-Webhook-Signature"), config.kapsoWebhookSecret)) {
+    // Solo indizi per la diagnosi: mai il valore del secret o della firma.
+    console.warn(
+      `[webhook] firma non valida: firma ricevuta ${req.get("X-Webhook-Signature") ? "sì" : "no"}, ` +
+        `secret configurato ${config.kapsoWebhookSecret ? `sì (${config.kapsoWebhookSecret.length} caratteri)` : "no"}`,
+    );
     res.status(401).json({ error: "firma non valida" });
     return;
   }
@@ -39,6 +44,7 @@ webhookRouter.post("/webhook/kapso", express.raw({ type: "*/*", limit: "512kb" }
     res.status(500).json({ error: "errore interno" }); // Kapso riproverà
     return;
   }
+  console.log(`[webhook] evento ricevuto, messaggi da elaborare: ${jobs.length}`);
   res.status(200).json({ ok: true, ricevuti: jobs.length });
 
   for (const job of jobs) {
