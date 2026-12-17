@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, lt, sql } from "drizzle-orm";
 import { db } from "./db.js";
 import {
   categoryTemplates,
@@ -263,8 +263,23 @@ async function respond(tenant: Tenant, contactId: number, msg: InboundMessage, i
     .reverse()
     .map((m) => ({ role: m.direction === "in" ? "user" : "assistant", text: m.body }));
 
+  // Lo staff ha già scritto a questo numero prima degli ultimi 30 minuti: probabilmente non è un cliente nuovo.
+  const [vecchioStaff] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.contactId, contact.id),
+        eq(messages.direction, "out"),
+        lt(messages.createdAt, new Date(Date.now() - STAFF_ATTIVO_MINUTI * 60 * 1000)),
+        sql`(${messages.meta}->>'origin' = 'business_app' or ${messages.meta}->>'manuale' = 'true')`,
+      ),
+    )
+    .limit(1);
+
   const result = await decide(
     {
+      giaSeguito: Boolean(vecchioStaff),
       nomeAttivita: tenant.nome,
       categoria: categoria?.nome ?? tenant.categoria,
       istruzioniCategoria: categoria?.istruzioni ?? "",
@@ -291,6 +306,9 @@ async function respond(tenant: Tenant, contactId: number, msg: InboundMessage, i
     });
   } else if (d.azione === "passa_a_persona") {
     await openHandoff(tenant, contact, d.motivo ?? "Richiesta passata a una persona.", msg.text);
+  } else if (d.azione === "cliente_esistente") {
+    // Persona già seguita: l'assistente si mette da parte su questa chat finché lo staff non lo riattiva.
+    await openHandoff(tenant, contact, `Già cliente o in contatto con voi: ${d.motivo ?? "vuole parlare con una persona"}`, msg.text, true);
   }
 }
 
@@ -364,10 +382,16 @@ async function saveLead(
   ]);
 }
 
-async function openHandoff(tenant: Tenant, contact: Contact, motivo: string, ultimoMessaggio: string): Promise<void> {
+async function openHandoff(
+  tenant: Tenant,
+  contact: Contact,
+  motivo: string,
+  ultimoMessaggio: string,
+  forzaPausa = false,
+): Promise<void> {
   // "Subito" (numero solo dell'assistente): resta in pausa finché lo staff non lo riattiva dal pannello.
   // "Prima lo staff": continua a rispondere alle altre domande; quando lo staff scrive in chat si fa da parte da solo.
-  const pausa = schedaSchema.parse(tenant.scheda).modalitaRisposta === "subito";
+  const pausa = forzaPausa || schedaSchema.parse(tenant.scheda).modalitaRisposta === "subito";
   if (pausa) await db.update(contacts).set({ botPaused: true }).where(eq(contacts.id, contact.id));
   const [open] = await db
     .select({ id: handoffs.id })

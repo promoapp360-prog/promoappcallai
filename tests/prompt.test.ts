@@ -20,7 +20,7 @@ test("i dati mancanti sono segnalati, mai inventati", () => {
 
 test("il prompt contiene le regole fisse e quelle del titolare", () => {
   const p = buildSystemPrompt({ nomeAttivita: "Da Gino", categoria: "Ristorante", istruzioniCategoria: "Allergeni solo da scheda", scheda });
-  for (const atteso of ["fuori_tema", "passa_a_persona", "raccogli_contatto", "NON puoi prenotare", "Non nominare le tecnologie", "Non parlare dei concorrenti", "Allergeni solo da scheda", "Bella domanda"]) {
+  for (const atteso of ["fuori_tema", "passa_a_persona", "cliente_esistente", "raccogli_contatto", "NON puoi prenotare", "Non nominare le tecnologie", "Non parlare dei concorrenti", "Allergeni solo da scheda", "Bella domanda"]) {
     assert.ok(p.includes(atteso), `manca: ${atteso}`);
   }
 });
@@ -48,4 +48,13 @@ test("storico: unisce i turni e parte dal cliente", () => {
     { role: "assistant", content: "sì" },
     { role: "user", content: "prezzi?" },
   ]);
+});
+
+test("numero già seguito dallo staff: nota in fondo al prompt, il resto non cambia", () => {
+  const base = { nomeAttivita: "X", categoria: "generico", istruzioniCategoria: "", scheda };
+  const nuovo = buildSystemPrompt(base);
+  const seguito = buildSystemPrompt({ ...base, giaSeguito: true });
+  assert.ok(nuovo.includes("4-bis") && nuovo.includes("cliente_esistente"));
+  assert.ok(!nuovo.includes("NOTA SU QUESTO NUMERO"));
+  assert.ok(seguito.startsWith(nuovo) && seguito.includes("NOTA SU QUESTO NUMERO"));
 });

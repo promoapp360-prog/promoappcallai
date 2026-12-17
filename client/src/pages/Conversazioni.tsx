@@ -20,6 +20,7 @@ interface Thread {
 const AZIONE: Record<string, string> = {
   raccogli_contatto: "contatto raccolto",
   passa_a_persona: "passato a una persona",
+  cliente_esistente: "già cliente: avvisato lo staff",
   fuori_tema: "fuori tema",
   testo_non_letto: "messaggio non testuale",
 };

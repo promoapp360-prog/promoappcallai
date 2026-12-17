@@ -4,7 +4,7 @@ import { z } from "zod";
 import { config } from "./config.js";
 import { buildSystemPrompt, type PromptInput } from "./prompt.js";
 
-export const AZIONI = ["rispondi", "raccogli_contatto", "passa_a_persona", "fuori_tema"] as const;
+export const AZIONI = ["rispondi", "raccogli_contatto", "passa_a_persona", "cliente_esistente", "fuori_tema"] as const;
 
 export const decisionSchema = z.object({
   risposta: z.string(),
