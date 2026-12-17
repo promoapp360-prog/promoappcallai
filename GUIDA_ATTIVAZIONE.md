@@ -66,6 +66,8 @@ Sul webhook appena creato: **··· → Copy secret**.
 
 Quando l'assistente risponde, il cliente vede subito le spunte blu e "sta scrivendo…".
 
+Se l'assistente passa una domanda a una persona, avvisa il titolare: con "Prima lo staff" continua a rispondere alle altre domande finché non scrivete voi; con "Subito" la chat resta in pausa finché non la riattivate dal pannello (Conversazioni → "Riattiva l'assistente").
+
 ## 7. Attiva e prova
 
 **Pannello → scheda → "Assistente attivo" acceso → Salva.**

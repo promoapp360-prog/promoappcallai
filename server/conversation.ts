@@ -365,7 +365,10 @@ async function saveLead(
 }
 
 async function openHandoff(tenant: Tenant, contact: Contact, motivo: string, ultimoMessaggio: string): Promise<void> {
-  await db.update(contacts).set({ botPaused: true }).where(eq(contacts.id, contact.id));
+  // "Subito" (numero solo dell'assistente): resta in pausa finché lo staff non lo riattiva dal pannello.
+  // "Prima lo staff": continua a rispondere alle altre domande; quando lo staff scrive in chat si fa da parte da solo.
+  const pausa = schedaSchema.parse(tenant.scheda).modalitaRisposta === "subito";
+  if (pausa) await db.update(contacts).set({ botPaused: true }).where(eq(contacts.id, contact.id));
   const [open] = await db
     .select({ id: handoffs.id })
     .from(handoffs)
@@ -383,7 +386,9 @@ async function openHandoff(tenant: Tenant, contact: Contact, motivo: string, ult
     scade
       ? `Puoi rispondere dal pannello fino al ${scade.toLocaleString("it-IT", { timeZone: "Europe/Rome" })}.`
       : "",
-    "L'assistente resta in pausa su questa conversazione finché non lo riattivi dal pannello.",
+    pausa
+      ? "L'assistente resta in pausa su questa conversazione finché non lo riattivi dal pannello."
+      : "L'assistente continua a rispondere alle altre domande; quando scrivi tu in questa chat si fa da parte per 30 minuti.",
   ]);
 }
 
