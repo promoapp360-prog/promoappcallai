@@ -19,6 +19,10 @@ import { isWithinWindow, WINDOW_MS } from "./window.js";
 
 const HISTORY_LIMIT = 16;
 const STAFF_MIN_SECONDI = 15;
+// Se lo staff ha scritto in quella chat negli ultimi minuti, la sta seguendo lui: l'assistente non interviene.
+const STAFF_ATTIVO_MINUTI = 30;
+// Al riavvio si riprendono i messaggi rimasti senza risposta più recenti di così.
+const RIPRESA_MINUTI = 60;
 const TESTO_NON_LETTO =
   "Al momento riesco a leggere solo messaggi scritti. Puoi scrivermi la tua domanda in un messaggio di testo?";
 
@@ -76,13 +80,65 @@ export async function acceptInbound(msg: InboundMessage): Promise<(() => Promise
   if (!inserted.length) return null; // già ricevuto: Kapso ha ripetuto l'invio
   const inboundId = inserted[0].id;
 
+  return () => scheduleReply(tenant, contact.id, msg, inboundId, new Date());
+}
+
+/** Attende i minuti previsti dalla scheda (contati dall'arrivo del messaggio) e poi risponde. */
+async function scheduleReply(
+  tenant: Tenant,
+  contactId: number,
+  msg: InboundMessage,
+  inboundId: number,
+  arrivedAt: Date,
+): Promise<void> {
   const scheda = schedaSchema.parse(tenant.scheda);
   const attesaMs = scheda.modalitaRisposta === "dopo_staff" ? scheda.attesaMinuti * 60_000 : 0;
+  const restaMs = arrivedAt.getTime() + attesaMs - Date.now();
   // Prima lo staff: l'attesa avviene fuori dalla coda, così i messaggi ravvicinati non sommano i ritardi.
-  return async () => {
-    if (attesaMs) await new Promise((r) => setTimeout(r, attesaMs));
-    await enqueue(contact.id, () => respond(tenant, contact.id, msg, inboundId));
-  };
+  if (restaMs > 0) await new Promise((r) => setTimeout(r, restaMs));
+  await enqueue(contactId, () => respond(tenant, contactId, msg, inboundId));
+}
+
+/**
+ * Dopo un riavvio (es. una nuova pubblicazione) le attese in corso si perdono:
+ * riprende l'ultimo messaggio di ogni cliente rimasto senza nessuna risposta dopo di sé.
+ */
+export async function resumePendingReplies(): Promise<number> {
+  const since = new Date(Date.now() - RIPRESA_MINUTI * 60_000);
+  const rows = await db.execute<{ id: number; contact_id: number; tenant_id: number; body: string; created_at: Date; type: string | null }>(sql`
+    SELECT DISTINCT ON (m.contact_id) m.id, m.contact_id, m.tenant_id, m.body, m.created_at, m.meta->>'type' AS type
+    FROM messages m
+    JOIN contacts c ON c.id = m.contact_id AND c.bot_paused = false
+    JOIN tenants t ON t.id = m.tenant_id AND t.attivo = true
+    WHERE m.direction = 'in' AND m.created_at > ${since}
+    ORDER BY m.contact_id, m.id DESC`);
+  let ripresi = 0;
+  for (const r of rows.rows) {
+    const [after] = await db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(and(eq(messages.contactId, r.contact_id), eq(messages.direction, "out"), gt(messages.id, r.id)))
+      .limit(1);
+    if (after) continue;
+    const [tenant] = await db.select().from(tenants).where(eq(tenants.id, r.tenant_id)).limit(1);
+    const [contact] = await db.select().from(contacts).where(eq(contacts.id, r.contact_id)).limit(1);
+    if (!tenant?.kapsoPhoneNumberId || !contact) continue;
+    const type = r.type ?? "text";
+    const msg: InboundMessage = {
+      messageId: "",
+      phoneNumberId: tenant.kapsoPhoneNumberId,
+      from: contact.waPhone,
+      contactName: contact.nome,
+      text: r.body.startsWith("[messaggio di tipo") ? "" : r.body,
+      type,
+    };
+    ripresi++;
+    void scheduleReply(tenant, r.contact_id, msg, r.id, new Date(r.created_at)).catch((e) =>
+      console.error("[ripresa] errore:", String(e).slice(0, 300)),
+    );
+  }
+  if (ripresi) console.log(`[ripresa] messaggi senza risposta ripresi dopo il riavvio: ${ripresi}`);
+  return ripresi;
 }
 
 /**
@@ -145,6 +201,21 @@ async function staffOrNewerMessage(contactId: number, inboundId: number): Promis
     )
     .limit(1);
   if (staff) return "ha risposto lo staff";
+  // Chat già seguita dallo staff poco prima (esclusi i messaggi automatici attorno a quello del cliente).
+  const [attivo] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.contactId, contactId),
+        eq(messages.direction, "out"),
+        gt(messages.createdAt, new Date(inbound.at.getTime() - STAFF_ATTIVO_MINUTI * 60_000)),
+        sql`${messages.createdAt} < ${new Date(inbound.at.getTime() - STAFF_MIN_SECONDI * 1000)}`,
+        sql`(${messages.meta}->>'origin' = 'business_app' OR ${messages.meta}->>'manuale' = 'true')`,
+      ),
+    )
+    .limit(1);
+  if (attivo) return `lo staff segue questa chat (ha scritto negli ultimi ${STAFF_ATTIVO_MINUTI} minuti)`;
   const [newer] = await db
     .select({ id: messages.id })
     .from(messages)

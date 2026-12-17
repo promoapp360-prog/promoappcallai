@@ -10,6 +10,7 @@ import { pool } from "./db.js";
 import { webhookRouter } from "./routes/webhook.js";
 import { adminRouter } from "./routes/admin.js";
 import { startJobs } from "./jobs.js";
+import { resumePendingReplies } from "./conversation.js";
 
 process.env.TZ ??= "Europe/Rome";
 z.config(z.locales.it()); // messaggi di validazione in italiano
@@ -73,6 +74,7 @@ async function start() {
   startJobs();
   app.listen(config.port, "0.0.0.0", () => {
     console.log(`PromoApp AI Call in ascolto sulla porta ${config.port}`);
+    resumePendingReplies().catch((e) => console.error("[ripresa] errore:", String(e).slice(0, 300)));
   });
 }
 
