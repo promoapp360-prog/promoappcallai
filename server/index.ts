@@ -67,6 +67,9 @@ async function start() {
     });
   }
 
+  // Colonne aggiunte dopo il primo rilascio: idempotente, vale anche per il database di produzione.
+  await pool.query("ALTER TABLE tenants ADD COLUMN IF NOT EXISTS kapso_webhook_secret text");
+
   startJobs();
   app.listen(config.port, "0.0.0.0", () => {
     console.log(`PromoApp AI Call in ascolto sulla porta ${config.port}`);
