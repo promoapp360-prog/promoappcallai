@@ -64,6 +64,8 @@ Sul webhook appena creato: **··· → Copy secret**.
 - **Subito**: il numero lo usa solo l'assistente.
 - **Prima lo staff, poi l'assistente**: il numero lo usa anche lo staff dall'app WhatsApp Business. L'assistente risponde dopo i **secondi di attesa** (di base 10), ma **non interviene nelle chat in cui lo staff ha scritto negli ultimi 30 minuti**: lì sta rispondendo una persona.
 
+Quando l'assistente risponde, il cliente vede subito le spunte blu e "sta scrivendo…".
+
 ## 7. Attiva e prova
 
 **Pannello → scheda → "Assistente attivo" acceso → Salva.**
