@@ -18,7 +18,7 @@ import { fallbackReply } from "./prompt.js";
 import { isWithinWindow, WINDOW_MS } from "./window.js";
 
 const HISTORY_LIMIT = 16;
-const STAFF_MIN_SECONDI = 15;
+const STAFF_MIN_SECONDI = 5;
 // Se lo staff ha scritto in quella chat negli ultimi minuti, la sta seguendo lui: l'assistente non interviene.
 const STAFF_ATTIVO_MINUTI = 30;
 // Al riavvio si riprendono i messaggi rimasti senza risposta più recenti di così.
@@ -92,7 +92,7 @@ async function scheduleReply(
   arrivedAt: Date,
 ): Promise<void> {
   const scheda = schedaSchema.parse(tenant.scheda);
-  const attesaMs = scheda.modalitaRisposta === "dopo_staff" ? scheda.attesaMinuti * 60_000 : 0;
+  const attesaMs = scheda.modalitaRisposta === "dopo_staff" ? scheda.attesaSecondi * 1000 : 0;
   const restaMs = arrivedAt.getTime() + attesaMs - Date.now();
   // Prima lo staff: l'attesa avviene fuori dalla coda, così i messaggi ravvicinati non sommano i ritardi.
   if (restaMs > 0) await new Promise((r) => setTimeout(r, restaMs));

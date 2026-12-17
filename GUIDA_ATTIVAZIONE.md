@@ -62,16 +62,16 @@ Sul webhook appena creato: **··· → Copy secret**.
 
 **Pannello → scheda → "Quando risponde l'assistente"**
 - **Subito**: il numero lo usa solo l'assistente.
-- **Prima lo staff, poi l'assistente**: il numero lo usa anche lo staff dall'app WhatsApp Business. L'assistente aspetta i **minuti di attesa** (di base 3) e risponde solo se nessuno dello staff ha risposto.
+- **Prima lo staff, poi l'assistente**: il numero lo usa anche lo staff dall'app WhatsApp Business. L'assistente risponde dopo i **secondi di attesa** (di base 10), ma **non interviene nelle chat in cui lo staff ha scritto negli ultimi 30 minuti**: lì sta rispondendo una persona.
 
 ## 7. Attiva e prova
 
 **Pannello → scheda → "Assistente attivo" acceso → Salva.**
 
 Prove, da un telefono **diverso** dal numero dell'attività:
-1. Una domanda semplice (es. un prezzo che è nella scheda): deve arrivare la risposta (dopo i minuti di attesa, se "Prima lo staff").
+1. Una domanda semplice (es. un prezzo che è nella scheda): deve arrivare la risposta (dopo i secondi di attesa, se "Prima lo staff").
 2. Una domanda su un dato che **non** è nella scheda: l'assistente deve dire che ricontatterà una persona, e nel pannello compare la richiesta.
-3. Solo con "Prima lo staff": scrivi, poi rispondi subito dall'app dell'attività. L'assistente **non** deve rispondere.
+3. Solo con "Prima lo staff": rispondi a mano dall'app dell'attività, poi dall'altro telefono scrivi di nuovo. Per 30 minuti l'assistente **non** deve rispondere in quella chat.
 
 Le conversazioni si vedono in **Pannello → Conversazioni**.
 
@@ -99,7 +99,7 @@ Le conversazioni si vedono in **Pannello → Conversazioni**.
 - **Numero di prova (Sandbox) e numero vero sono righe diverse** in Phone numbers: il webhook va creato su quello giusto.
 - **Le prove si fanno da un altro telefono**, non dal numero dell'attività.
 - **Il Phone number ID nella scheda va controllato dopo il salvataggio**: è capitato che restasse quello del numero di prova (nei log: `nessun cliente attivo per phone_number_id`).
-- **Con "Prima lo staff" la risposta arriva dopo i minuti di attesa**: non giudicare la prova prima. Il messaggio di benvenuto automatico dell'app WhatsApp Business non blocca l'assistente.
+- **Con "Prima lo staff" l'assistente tace nelle chat in cui lo staff ha scritto da meno di 30 minuti**: per le prove usa un telefono con cui non avete appena parlato. Il messaggio di benvenuto automatico dell'app WhatsApp Business non blocca l'assistente.
 
 ## Aggiornare il servizio quando cambia il codice
 

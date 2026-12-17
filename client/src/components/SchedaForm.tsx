@@ -13,7 +13,7 @@ export const schedaVuota = (): Scheda => ({
   allergeni: "",
   firma: "PromoApp",
   modalitaRisposta: "subito",
-  attesaMinuti: 3,
+  attesaSecondi: 10,
 });
 
 export function normalizza(s: Partial<Scheda> | null | undefined): Scheda {
@@ -122,20 +122,20 @@ export default function SchedaForm({ value, onChange }: { value: Scheda; onChang
             <option value="dopo_staff">Prima lo staff, poi l'assistente</option>
           </select>
           <p className="mt-1 text-xs text-slate-500">
-            "Prima lo staff": per i numeri che lo staff usa anche dall'app WhatsApp Business. L'assistente aspetta e
-            risponde solo se nessuno dello staff l'ha fatto.
+            "Prima lo staff": per i numeri che lo staff usa anche dall'app WhatsApp Business. L'assistente risponde dopo
+            pochi secondi, ma non interviene nelle chat in cui lo staff ha scritto negli ultimi 30 minuti.
           </p>
         </div>
         {value.modalitaRisposta === "dopo_staff" && (
           <div>
-            <label className="label">Minuti di attesa</label>
+            <label className="label">Secondi di attesa</label>
             <input
               className="input"
               type="number"
-              min={1}
-              max={30}
-              value={value.attesaMinuti}
-              onChange={(e) => set("attesaMinuti", Math.min(30, Math.max(1, Number(e.target.value) || 1)))}
+              min={0}
+              max={600}
+              value={value.attesaSecondi}
+              onChange={(e) => set("attesaSecondi", Math.min(600, Math.max(0, Math.round(Number(e.target.value) || 0))))}
             />
           </div>
         )}

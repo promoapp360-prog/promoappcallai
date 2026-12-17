@@ -3,16 +3,19 @@ import assert from "node:assert/strict";
 import { schedaSchema } from "../shared/schema.js";
 import { parseHumanReplies } from "../server/kapso.js";
 
-test("scheda: di base l'assistente risponde subito, attesa 3 minuti", () => {
+test("scheda: di base l'assistente risponde subito, attesa 10 secondi", () => {
   const s = schedaSchema.parse({});
   assert.equal(s.modalitaRisposta, "subito");
-  assert.equal(s.attesaMinuti, 3);
+  assert.equal(s.attesaSecondi, 10);
 });
 
 test("scheda: modalità prima lo staff e limiti dell'attesa", () => {
-  assert.equal(schedaSchema.parse({ modalitaRisposta: "dopo_staff", attesaMinuti: "5" }).attesaMinuti, 5);
-  assert.throws(() => schedaSchema.parse({ attesaMinuti: 0 }));
-  assert.throws(() => schedaSchema.parse({ attesaMinuti: 60 }));
+  assert.equal(schedaSchema.parse({ modalitaRisposta: "dopo_staff", attesaSecondi: "20" }).attesaSecondi, 20);
+  assert.equal(schedaSchema.parse({ attesaSecondi: 0 }).attesaSecondi, 0);
+  assert.throws(() => schedaSchema.parse({ attesaSecondi: -1 }));
+  assert.throws(() => schedaSchema.parse({ attesaSecondi: 3600 }));
+  // Le schede salvate con il vecchio campo in minuti passano a 10 secondi.
+  assert.equal(schedaSchema.parse({ attesaMinuti: 3 }).attesaSecondi, 10);
   assert.throws(() => schedaSchema.parse({ modalitaRisposta: "mai" }));
 });
 

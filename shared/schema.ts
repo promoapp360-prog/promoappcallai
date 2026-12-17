@@ -37,9 +37,10 @@ export const schedaSchema = z.object({
   allergeni: z.string().default(""), // solo ristoranti: informazioni fornite dal titolare
   firma: z.string().default("PromoApp"),
   // "subito": numero usato solo dall'assistente. "dopo_staff": numero usato anche dallo staff con l'app
-  // WhatsApp Business: l'assistente aspetta attesaMinuti e risponde solo se nessuno dello staff l'ha fatto.
+  // WhatsApp Business: l'assistente aspetta attesaSecondi e non interviene se lo staff ha risposto
+  // o se sta seguendo quella chat (ha scritto negli ultimi 30 minuti).
   modalitaRisposta: z.enum(["subito", "dopo_staff"]).default("subito"),
-  attesaMinuti: z.coerce.number().int().min(1).max(30).default(3),
+  attesaSecondi: z.coerce.number().int().min(0).max(600).default(10),
 });
 export type Scheda = z.infer<typeof schedaSchema>;
 
