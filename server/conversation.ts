@@ -18,6 +18,7 @@ import { fallbackReply } from "./prompt.js";
 import { isWithinWindow, WINDOW_MS } from "./window.js";
 
 const HISTORY_LIMIT = 16;
+const STAFF_MIN_SECONDI = 15;
 const TESTO_NON_LETTO =
   "Al momento riesco a leggere solo messaggi scritti. Puoi scrivermi la tua domanda in un messaggio di testo?";
 
@@ -122,6 +123,15 @@ export async function recordHumanReply(reply: HumanReply): Promise<boolean> {
  * - il cliente non ha mandato altri messaggi nel frattempo (risponderà all'ultimo, con tutto lo storico).
  */
 async function staffOrNewerMessage(contactId: number, inboundId: number): Promise<string | null> {
+  const [inbound] = await db
+    .select({ at: messages.createdAt })
+    .from(messages)
+    .where(eq(messages.id, inboundId))
+    .limit(1);
+  if (!inbound) return "messaggio non trovato";
+  // I messaggi automatici dell'app WhatsApp Business (benvenuto, assenza) partono entro pochi secondi:
+  // conta come risposta dello staff solo un messaggio inviato almeno STAFF_MIN_SECONDI dopo quello del cliente.
+  const dopo = new Date(inbound.at.getTime() + STAFF_MIN_SECONDI * 1000);
   const [staff] = await db
     .select({ id: messages.id })
     .from(messages)
@@ -129,7 +139,7 @@ async function staffOrNewerMessage(contactId: number, inboundId: number): Promis
       and(
         eq(messages.contactId, contactId),
         eq(messages.direction, "out"),
-        gt(messages.id, inboundId),
+        gt(messages.createdAt, dopo),
         sql`(${messages.meta}->>'origin' = 'business_app' OR ${messages.meta}->>'manuale' = 'true')`,
       ),
     )
