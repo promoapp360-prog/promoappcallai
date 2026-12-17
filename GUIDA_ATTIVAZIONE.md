@@ -66,7 +66,7 @@ Sul webhook appena creato: **··· → Copy secret**.
 
 Quando l'assistente risponde, il cliente vede subito le spunte blu e "sta scrivendo…".
 
-Se chi scrive è già un vostro cliente (parla di un lavoro in corso, di un problema, di accordi presi) l'assistente non risponde nel merito: dice che avvisa subito la persona indicata nella scheda, vi manda la notifica e si mette in pausa su quella chat finché non lo riattivate dal pannello.
+Se chi scrive è già un vostro cliente (parla di un lavoro in corso, di un problema, di accordi presi) l'assistente non risponde nel merito: dice che avvisa subito la persona indicata nella scheda, vi manda la notifica e tace su quella chat finché non rispondete, e per 3 ore dal vostro ultimo messaggio; poi riparte da solo. I passaggi in "Da gestire" si chiudono da soli quando rispondete.
 
 Se l'assistente passa una domanda a una persona, avvisa il titolare: con "Prima lo staff" continua a rispondere alle altre domande finché non scrivete voi; con "Subito" la chat resta in pausa finché non la riattivate dal pannello (Conversazioni → "Riattiva l'assistente").
 

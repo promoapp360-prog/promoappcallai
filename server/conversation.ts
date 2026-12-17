@@ -23,6 +23,9 @@ const STAFF_MIN_SECONDI = 5;
 const STAFF_ATTIVO_MINUTI = 30;
 // Al riavvio si riprendono i messaggi rimasti senza risposta più recenti di così.
 const RIPRESA_MINUTI = 60;
+// Cliente già seguito: l'assistente tace finché lo staff non risponde e per 3 ore dall'ultimo messaggio dello staff.
+const GIA_CLIENTE_ORE = 24;
+const GIA_CLIENTE_DOPO_STAFF_ORE = 3;
 const TESTO_NON_LETTO =
   "Al momento riesco a leggere solo messaggi scritti. Puoi scrivermi la tua domanda in un messaggio di testo?";
 
@@ -170,6 +173,7 @@ export async function recordHumanReply(reply: HumanReply): Promise<boolean> {
     })
     .onConflictDoNothing({ target: messages.kapsoMessageId })
     .returning({ id: messages.id });
+  if (inserted.length) await chiudiPassaggi(contact.id, reply.sentAt);
   return inserted.length > 0;
 }
 
@@ -216,12 +220,53 @@ async function staffOrNewerMessage(contactId: number, inboundId: number): Promis
     )
     .limit(1);
   if (attivo) return `lo staff segue questa chat (ha scritto negli ultimi ${STAFF_ATTIVO_MINUTI} minuti)`;
+  const attesa = await attesaPersona(contactId, inbound.at);
+  if (attesa) return attesa;
   const [newer] = await db
     .select({ id: messages.id })
     .from(messages)
     .where(and(eq(messages.contactId, contactId), eq(messages.direction, "in"), gt(messages.id, inboundId)))
     .limit(1);
   return newer ? "è arrivato un messaggio più recente" : null;
+}
+
+/**
+ * Dopo "cliente_esistente" l'assistente si fa da parte da solo, senza pause da togliere a mano:
+ * tace finché lo staff non risponde e, dopo, per qualche ora dall'ultimo messaggio dello staff.
+ */
+export async function attesaPersona(contactId: number, at: Date): Promise<string | null> {
+  const [segnale] = await db
+    .select({ at: messages.createdAt })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.contactId, contactId),
+        eq(messages.direction, "out"),
+        gt(messages.createdAt, new Date(at.getTime() - GIA_CLIENTE_ORE * 3600_000)),
+        sql`${messages.meta}->>'azione' = 'cliente_esistente'`,
+      ),
+    )
+    .orderBy(desc(messages.createdAt))
+    .limit(1);
+  if (!segnale) return null;
+  const [ultimoStaff] = await db
+    .select({ at: messages.createdAt })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.contactId, contactId),
+        eq(messages.direction, "out"),
+        gt(messages.createdAt, segnale.at),
+        sql`(${messages.meta}->>'origin' = 'business_app' OR ${messages.meta}->>'manuale' = 'true')`,
+      ),
+    )
+    .orderBy(desc(messages.createdAt))
+    .limit(1);
+  if (!ultimoStaff) return "cliente già seguito: aspetta la risposta dello staff";
+  if (at.getTime() - ultimoStaff.at.getTime() < GIA_CLIENTE_DOPO_STAFF_ORE * 3600_000) {
+    return `cliente già seguito: lo staff ha risposto da meno di ${GIA_CLIENTE_DOPO_STAFF_ORE} ore`;
+  }
+  return null;
 }
 
 async function respond(tenant: Tenant, contactId: number, msg: InboundMessage, inboundId: number): Promise<void> {
@@ -307,7 +352,7 @@ async function respond(tenant: Tenant, contactId: number, msg: InboundMessage, i
   } else if (d.azione === "passa_a_persona") {
     await openHandoff(tenant, contact, d.motivo ?? "Richiesta passata a una persona.", msg.text);
   } else if (d.azione === "cliente_esistente") {
-    // Persona già seguita: l'assistente si mette da parte su questa chat finché lo staff non lo riattiva.
+    // Persona già seguita: l'assistente si fa da parte da solo (vedi attesaPersona), nessuna pausa manuale.
     await openHandoff(tenant, contact, `Già cliente o in contatto con voi: ${d.motivo ?? "vuole parlare con una persona"}`, msg.text, true);
   }
 }
@@ -387,11 +432,11 @@ async function openHandoff(
   contact: Contact,
   motivo: string,
   ultimoMessaggio: string,
-  forzaPausa = false,
+  giaCliente = false,
 ): Promise<void> {
   // "Subito" (numero solo dell'assistente): resta in pausa finché lo staff non lo riattiva dal pannello.
   // "Prima lo staff": continua a rispondere alle altre domande; quando lo staff scrive in chat si fa da parte da solo.
-  const pausa = forzaPausa || schedaSchema.parse(tenant.scheda).modalitaRisposta === "subito";
+  const pausa = schedaSchema.parse(tenant.scheda).modalitaRisposta === "subito";
   if (pausa) await db.update(contacts).set({ botPaused: true }).where(eq(contacts.id, contact.id));
   const [open] = await db
     .select({ id: handoffs.id })
@@ -412,7 +457,9 @@ async function openHandoff(
       : "",
     pausa
       ? "L'assistente resta in pausa su questa conversazione finché non lo riattivi dal pannello."
-      : "L'assistente continua a rispondere alle altre domande; quando scrivi tu in questa chat si fa da parte per 30 minuti.",
+      : giaCliente
+        ? "È una persona già seguita: l'assistente non risponde più in questa chat finché non scrivi tu, e per 3 ore dal tuo ultimo messaggio. Non devi fare nulla nel pannello."
+        : "L'assistente continua a rispondere alle altre domande; quando scrivi tu in questa chat si fa da parte per 30 minuti. Il passaggio si chiude da solo quando rispondi.",
   ]);
 }
 
@@ -433,6 +480,15 @@ export async function sendManualReply(contactId: number, text: string): Promise<
   }
   const ok = await deliver(row.tenant, row.contact, text, { manuale: true });
   if (!ok) throw new Error("Invio non riuscito: controlla il registro.");
+  await chiudiPassaggi(contactId, new Date());
+}
+
+/** Lo staff ha risposto: i passaggi aperti prima di questa risposta risultano gestiti, senza clic. */
+async function chiudiPassaggi(contactId: number, at: Date): Promise<void> {
+  await db
+    .update(handoffs)
+    .set({ stato: "chiuso", closedAt: at })
+    .where(and(eq(handoffs.contactId, contactId), eq(handoffs.stato, "aperto"), lt(handoffs.createdAt, at)));
 }
 
 export async function resumeBot(contactId: number): Promise<void> {

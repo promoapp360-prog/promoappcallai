@@ -45,7 +45,7 @@ export default function Passaggi() {
         ))}
       </ul>
       {stato === "aperto" && (
-        <p className="text-xs text-slate-500">Quando hai risolto, apri la conversazione e premi "Riattiva l'assistente".</p>
+        <p className="text-xs text-slate-500">Si chiudono da soli quando rispondete al cliente (dall'app WhatsApp o dal pannello).</p>
       )}
     </div>
   );
