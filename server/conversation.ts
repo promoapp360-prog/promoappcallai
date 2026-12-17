@@ -12,8 +12,6 @@ import {
   type Tenant,
 } from "../shared/schema.js";
 import { decide, type Turn } from "./brain.js";
-import { config } from "./config.js";
-import { isHumanActive } from "./human.js";
 import { sendText, type HumanReply, type InboundMessage } from "./kapso.js";
 import { notifyOwner } from "./notify.js";
 import { fallbackReply } from "./prompt.js";
@@ -75,8 +73,15 @@ export async function acceptInbound(msg: InboundMessage): Promise<(() => Promise
     .onConflictDoNothing({ target: messages.kapsoMessageId })
     .returning({ id: messages.id });
   if (!inserted.length) return null; // già ricevuto: Kapso ha ripetuto l'invio
+  const inboundId = inserted[0].id;
 
-  return () => enqueue(contact.id, () => respond(tenant, contact.id, msg));
+  const scheda = schedaSchema.parse(tenant.scheda);
+  const attesaMs = scheda.modalitaRisposta === "dopo_staff" ? scheda.attesaMinuti * 60_000 : 0;
+  // Prima lo staff: l'attesa avviene fuori dalla coda, così i messaggi ravvicinati non sommano i ritardi.
+  return async () => {
+    if (attesaMs) await new Promise((r) => setTimeout(r, attesaMs));
+    await enqueue(contact.id, () => respond(tenant, contact.id, msg, inboundId));
+  };
 }
 
 /**
@@ -111,43 +116,43 @@ export async function recordHumanReply(reply: HumanReply): Promise<boolean> {
   return inserted.length > 0;
 }
 
-/** Vero se una persona ha scritto di recente in questa chat dall'app (o Kapso lo segnala). */
-async function humanIsActive(contactId: number, kapsoLastOutboundAt: Date | null): Promise<boolean> {
-  const daPersona = sql`${messages.meta}->>'origin' = 'business_app'`;
-  const [human] = await db
-    .select({ at: messages.createdAt })
-    .from(messages)
-    .where(and(eq(messages.contactId, contactId), eq(messages.direction, "out"), daPersona))
-    .orderBy(desc(messages.createdAt))
-    .limit(1);
-  const [bot] = await db
-    .select({ at: messages.createdAt })
+/**
+ * Modalità "dopo_staff": dopo l'attesa, l'assistente risponde solo se
+ * - nessuno dello staff ha scritto al cliente dopo questo messaggio (dall'app o dal pannello);
+ * - il cliente non ha mandato altri messaggi nel frattempo (risponderà all'ultimo, con tutto lo storico).
+ */
+async function staffOrNewerMessage(contactId: number, inboundId: number): Promise<string | null> {
+  const [staff] = await db
+    .select({ id: messages.id })
     .from(messages)
     .where(
       and(
         eq(messages.contactId, contactId),
         eq(messages.direction, "out"),
-        sql`coalesce(${messages.meta}->>'origin', '') <> 'business_app'`,
+        gt(messages.id, inboundId),
+        sql`(${messages.meta}->>'origin' = 'business_app' OR ${messages.meta}->>'manuale' = 'true')`,
       ),
     )
-    .orderBy(desc(messages.createdAt))
     .limit(1);
-  return isHumanActive({
-    now: new Date(),
-    pauseMs: config.humanPauseHours * 3_600_000,
-    lastHumanAt: human?.at ?? null,
-    kapsoLastOutboundAt,
-    lastBotOutAt: bot?.at ?? null,
-  });
+  if (staff) return "ha risposto lo staff";
+  const [newer] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(and(eq(messages.contactId, contactId), eq(messages.direction, "in"), gt(messages.id, inboundId)))
+    .limit(1);
+  return newer ? "è arrivato un messaggio più recente" : null;
 }
 
-async function respond(tenant: Tenant, contactId: number, msg: InboundMessage): Promise<void> {
+async function respond(tenant: Tenant, contactId: number, msg: InboundMessage, inboundId: number): Promise<void> {
   const [contact] = await db.select().from(contacts).where(eq(contacts.id, contactId)).limit(1);
   if (!contact || contact.botPaused) return; // una persona ha preso la conversazione
   if (!isWithinWindow(contact.lastInboundAt)) return;
-  if (await humanIsActive(contact.id, msg.lastOutboundAt)) {
-    console.log(`[inbound] chat seguita da una persona: l'assistente non risponde (contatto ${contact.id})`);
-    return;
+  if (schedaSchema.parse(tenant.scheda).modalitaRisposta === "dopo_staff") {
+    const motivo = await staffOrNewerMessage(contact.id, inboundId);
+    if (motivo) {
+      console.log(`[inbound] l'assistente non risponde (contatto ${contact.id}): ${motivo}`);
+      return;
+    }
   }
 
   const scheda = schedaSchema.parse(tenant.scheda);

@@ -12,6 +12,8 @@ export const schedaVuota = (): Scheda => ({
   contattoUmano: "",
   allergeni: "",
   firma: "PromoApp",
+  modalitaRisposta: "subito",
+  attesaMinuti: 3,
 });
 
 export function normalizza(s: Partial<Scheda> | null | undefined): Scheda {
@@ -106,6 +108,37 @@ export default function SchedaForm({ value, onChange }: { value: Scheda; onChang
       <div className="grid gap-4 sm:grid-cols-2">
         <Area label="Allergeni e ingredienti (ristoranti)" value={value.allergeni} onChange={(v) => set("allergeni", v)} hint="Solo informazioni verificate dal titolare." />
         <Area label="Contatto di una persona" value={value.contattoUmano} onChange={(v) => set("contattoUmano", v)} hint="Mostrato al cliente quando l'assistente passa la conversazione." />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="label">Quando risponde l'assistente</label>
+          <select
+            className="input"
+            value={value.modalitaRisposta}
+            onChange={(e) => set("modalitaRisposta", e.target.value as Scheda["modalitaRisposta"])}
+          >
+            <option value="subito">Subito (numero usato solo dall'assistente)</option>
+            <option value="dopo_staff">Prima lo staff, poi l'assistente</option>
+          </select>
+          <p className="mt-1 text-xs text-slate-500">
+            "Prima lo staff": per i numeri che lo staff usa anche dall'app WhatsApp Business. L'assistente aspetta e
+            risponde solo se nessuno dello staff l'ha fatto.
+          </p>
+        </div>
+        {value.modalitaRisposta === "dopo_staff" && (
+          <div>
+            <label className="label">Minuti di attesa</label>
+            <input
+              className="input"
+              type="number"
+              min={1}
+              max={30}
+              value={value.attesaMinuti}
+              onChange={(e) => set("attesaMinuti", Math.min(30, Math.max(1, Number(e.target.value) || 1)))}
+            />
+          </div>
+        )}
       </div>
 
       <div className="max-w-xs">

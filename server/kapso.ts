@@ -21,8 +21,6 @@ export interface InboundMessage {
   contactName: string;
   text: string; // vuoto se il messaggio non è leggibile come testo
   type: string;
-  /** Ultimo messaggio in uscita su questa chat secondo Kapso (anche quelli scritti a mano dall'app). */
-  lastOutboundAt: Date | null;
 }
 
 /** Messaggio scritto da una persona dell'attività con l'app WhatsApp Business (numeri in coesistenza). */
@@ -81,7 +79,6 @@ export function parseInbound(body: unknown): InboundMessage[] {
       contactName: String(conv.kapso?.contact_name ?? ""),
       text: text.slice(0, 4000),
       type: String(msg.type ?? "text"),
-      lastOutboundAt: toDate(conv.kapso?.last_outbound_at),
     });
   }
   return out;
