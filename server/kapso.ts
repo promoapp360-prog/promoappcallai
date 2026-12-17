@@ -121,6 +121,32 @@ export function parseHumanReplies(body: unknown): HumanReply[] {
 
 export class KapsoError extends Error {}
 
+/**
+ * Spunte blu e "sta scrivendo…" sul messaggio del cliente, mentre l'assistente prepara la risposta.
+ * L'indicatore sparisce con la risposta o dopo circa 25 secondi. Non blocca mai la risposta.
+ */
+export async function markReadTyping(phoneNumberId: string, messageId: string): Promise<void> {
+  if (!config.kapsoApiKey || !messageId) return;
+  const url = `${config.kapsoBaseUrl}/meta/whatsapp/v24.0/${encodeURIComponent(phoneNumberId)}/messages`;
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "X-API-Key": config.kapsoApiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        status: "read",
+        message_id: messageId,
+        typing_indicator: { type: "text" },
+      }),
+      redirect: "error",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) console.warn(`[typing] non riuscito (${res.status}): ${(await res.text()).slice(0, 200)}`);
+  } catch (e) {
+    console.warn("[typing] non riuscito:", String(e).slice(0, 200));
+  }
+}
+
 /** Invia un messaggio di testo. Va chiamata solo dentro la finestra delle 24 ore. */
 export async function sendText(phoneNumberId: string, to: string, body: string): Promise<string | null> {
   if (!config.kapsoApiKey) throw new KapsoError("KAPSO_API_KEY non impostata");

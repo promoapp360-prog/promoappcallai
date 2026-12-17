@@ -12,7 +12,7 @@ import {
   type Tenant,
 } from "../shared/schema.js";
 import { decide, type Turn } from "./brain.js";
-import { sendText, type HumanReply, type InboundMessage } from "./kapso.js";
+import { markReadTyping, sendText, type HumanReply, type InboundMessage } from "./kapso.js";
 import { notifyOwner } from "./notify.js";
 import { fallbackReply } from "./prompt.js";
 import { isWithinWindow, WINDOW_MS } from "./window.js";
@@ -237,6 +237,9 @@ async function respond(tenant: Tenant, contactId: number, msg: InboundMessage, i
   }
 
   const scheda = schedaSchema.parse(tenant.scheda);
+
+  // L'assistente risponderà: il cliente vede subito le spunte blu e "sta scrivendo…".
+  if (tenant.kapsoPhoneNumberId) void markReadTyping(tenant.kapsoPhoneNumberId, msg.messageId);
 
   if (!msg.text.trim()) {
     await deliver(tenant, contact, TESTO_NON_LETTO, { azione: "testo_non_letto" });
