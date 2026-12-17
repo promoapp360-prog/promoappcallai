@@ -1,7 +1,7 @@
 import express, { Router } from "express";
 import { config } from "../config.js";
-import { parseInbound, verifySignature } from "../kapso.js";
-import { acceptInbound } from "../conversation.js";
+import { parseHumanReplies, parseInbound, verifySignature } from "../kapso.js";
+import { acceptInbound, recordHumanReply } from "../conversation.js";
 
 export const webhookRouter = Router();
 
@@ -19,6 +19,20 @@ webhookRouter.post("/webhook/kapso", express.raw({ type: "*/*", limit: "512kb" }
   }
 
   const event = req.get("X-Webhook-Event") ?? "";
+  if (event === "whatsapp.message.sent") {
+    // Interessano solo i messaggi scritti a mano dall'app WhatsApp Business: mettono in silenzio l'assistente.
+    try {
+      const body: unknown = JSON.parse(raw.toString("utf8"));
+      let registrati = 0;
+      for (const reply of parseHumanReplies(body)) if (await recordHumanReply(reply)) registrati++;
+      if (registrati) console.log(`[webhook] risposte scritte da una persona registrate: ${registrati}`);
+      res.status(200).json({ ok: true, persona: registrati });
+    } catch (error) {
+      console.error("[webhook] errore sui messaggi inviati:", String(error).slice(0, 300));
+      res.status(500).json({ error: "errore interno" });
+    }
+    return;
+  }
   if (event !== "whatsapp.message.received") {
     res.status(200).json({ ok: true, ignorato: event || "evento sconosciuto" });
     return;

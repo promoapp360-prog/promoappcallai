@@ -12,7 +12,9 @@ import {
   type Tenant,
 } from "../shared/schema.js";
 import { decide, type Turn } from "./brain.js";
-import { sendText, type InboundMessage } from "./kapso.js";
+import { config } from "./config.js";
+import { isHumanActive } from "./human.js";
+import { sendText, type HumanReply, type InboundMessage } from "./kapso.js";
 import { notifyOwner } from "./notify.js";
 import { fallbackReply } from "./prompt.js";
 import { isWithinWindow, WINDOW_MS } from "./window.js";
@@ -77,10 +79,76 @@ export async function acceptInbound(msg: InboundMessage): Promise<(() => Promise
   return () => enqueue(contact.id, () => respond(tenant, contact.id, msg));
 }
 
+/**
+ * Registra un messaggio scritto a mano da una persona con l'app WhatsApp Business.
+ * Da quel momento l'assistente tace su quella chat per HUMAN_PAUSE_HOURS ore.
+ */
+export async function recordHumanReply(reply: HumanReply): Promise<boolean> {
+  const [tenant] = await db
+    .select()
+    .from(tenants)
+    .where(eq(tenants.kapsoPhoneNumberId, reply.phoneNumberId))
+    .limit(1);
+  if (!tenant) return false;
+  const [contact] = await db
+    .insert(contacts)
+    .values({ tenantId: tenant.id, waPhone: reply.to })
+    .onConflictDoUpdate({ target: [contacts.tenantId, contacts.waPhone], set: { waPhone: reply.to } })
+    .returning();
+  const inserted = await db
+    .insert(messages)
+    .values({
+      tenantId: tenant.id,
+      contactId: contact.id,
+      direction: "out",
+      body: reply.text,
+      kapsoMessageId: reply.messageId,
+      meta: { origin: "business_app", autore: "persona" },
+      createdAt: reply.sentAt,
+    })
+    .onConflictDoNothing({ target: messages.kapsoMessageId })
+    .returning({ id: messages.id });
+  return inserted.length > 0;
+}
+
+/** Vero se una persona ha scritto di recente in questa chat dall'app (o Kapso lo segnala). */
+async function humanIsActive(contactId: number, kapsoLastOutboundAt: Date | null): Promise<boolean> {
+  const daPersona = sql`${messages.meta}->>'origin' = 'business_app'`;
+  const [human] = await db
+    .select({ at: messages.createdAt })
+    .from(messages)
+    .where(and(eq(messages.contactId, contactId), eq(messages.direction, "out"), daPersona))
+    .orderBy(desc(messages.createdAt))
+    .limit(1);
+  const [bot] = await db
+    .select({ at: messages.createdAt })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.contactId, contactId),
+        eq(messages.direction, "out"),
+        sql`coalesce(${messages.meta}->>'origin', '') <> 'business_app'`,
+      ),
+    )
+    .orderBy(desc(messages.createdAt))
+    .limit(1);
+  return isHumanActive({
+    now: new Date(),
+    pauseMs: config.humanPauseHours * 3_600_000,
+    lastHumanAt: human?.at ?? null,
+    kapsoLastOutboundAt,
+    lastBotOutAt: bot?.at ?? null,
+  });
+}
+
 async function respond(tenant: Tenant, contactId: number, msg: InboundMessage): Promise<void> {
   const [contact] = await db.select().from(contacts).where(eq(contacts.id, contactId)).limit(1);
   if (!contact || contact.botPaused) return; // una persona ha preso la conversazione
   if (!isWithinWindow(contact.lastInboundAt)) return;
+  if (await humanIsActive(contact.id, msg.lastOutboundAt)) {
+    console.log(`[inbound] chat seguita da una persona: l'assistente non risponde (contatto ${contact.id})`);
+    return;
+  }
 
   const scheda = schedaSchema.parse(tenant.scheda);
 

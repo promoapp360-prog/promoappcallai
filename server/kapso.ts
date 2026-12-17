@@ -21,9 +21,30 @@ export interface InboundMessage {
   contactName: string;
   text: string; // vuoto se il messaggio non è leggibile come testo
   type: string;
+  /** Ultimo messaggio in uscita su questa chat secondo Kapso (anche quelli scritti a mano dall'app). */
+  lastOutboundAt: Date | null;
+}
+
+/** Messaggio scritto da una persona dell'attività con l'app WhatsApp Business (numeri in coesistenza). */
+export interface HumanReply {
+  messageId: string;
+  phoneNumberId: string;
+  to: string;
+  text: string;
+  sentAt: Date;
 }
 
 type Json = Record<string, any>;
+
+function toDate(v: unknown): Date | null {
+  if (v === null || v === undefined || v === "") return null;
+  const d = typeof v === "string" && /^\d+$/.test(v) ? new Date(Number(v) * 1000) : new Date(v as string);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function phone(v: unknown): string {
+  return String(v ?? "").replace(/[^\d+]/g, "");
+}
 
 function toItems(body: unknown): Json[] {
   if (Array.isArray(body)) return body as Json[];
@@ -46,7 +67,7 @@ export function parseInbound(body: unknown): InboundMessage[] {
     const kapso = msg.kapso ?? {};
     if (kapso.direction && kapso.direction !== "inbound") continue;
     const phoneNumberId = String(item.phone_number_id ?? conv.phone_number_id ?? "");
-    const from = String(conv.phone_number ?? msg.from ?? "").replace(/[^\d+]/g, "");
+    const from = phone(conv.phone_number ?? msg.from);
     if (!phoneNumberId || !from) continue;
     const text =
       (typeof kapso.content === "string" && kapso.content) ||
@@ -60,6 +81,35 @@ export function parseInbound(body: unknown): InboundMessage[] {
       contactName: String(conv.kapso?.contact_name ?? ""),
       text: text.slice(0, 4000),
       type: String(msg.type ?? "text"),
+      lastOutboundAt: toDate(conv.kapso?.last_outbound_at),
+    });
+  }
+  return out;
+}
+
+/**
+ * Estrae da un evento whatsapp.message.sent solo i messaggi scritti a mano dall'app WhatsApp Business
+ * (origin "business_app"). Quelli inviati dall'assistente (origin "cloud_api") si ignorano.
+ */
+export function parseHumanReplies(body: unknown): HumanReply[] {
+  const out: HumanReply[] = [];
+  for (const item of toItems(body)) {
+    const msg = item?.message;
+    const conv = item?.conversation ?? {};
+    const kapso = msg?.kapso ?? {};
+    if (!msg?.id || kapso.origin !== "business_app") continue;
+    if (kapso.direction && kapso.direction !== "outbound") continue;
+    const phoneNumberId = String(item.phone_number_id ?? conv.phone_number_id ?? "");
+    const to = phone(conv.phone_number ?? msg.to);
+    if (!phoneNumberId || !to) continue;
+    const text =
+      (typeof kapso.content === "string" && kapso.content) || (typeof msg.text?.body === "string" && msg.text.body) || "";
+    out.push({
+      messageId: String(msg.id),
+      phoneNumberId,
+      to,
+      text: (text || `[messaggio di tipo ${String(msg.type ?? "sconosciuto")}]`).slice(0, 4000),
+      sentAt: toDate(msg.timestamp) ?? new Date(),
     });
   }
   return out;

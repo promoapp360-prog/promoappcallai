@@ -90,6 +90,7 @@ export function ThreadView({ contactId, onBack }: { contactId: number; onBack?: 
                 <p className="mt-1 text-[11px] text-slate-400">
                   {dataOra(m.createdAt)}
                   {meta.manuale ? " · inviato a mano" : ""}
+                  {meta.origin === "business_app" ? " · scritto dall'app WhatsApp" : ""}
                   {azione ? ` · ${azione}` : ""}
                   {meta.send_error ? " · invio non riuscito" : ""}
                 </p>

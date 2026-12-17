@@ -32,7 +32,8 @@ test("corpo modificato dopo la firma rifiutato", () => {
 
 test("legge un evento singolo", () => {
   const [m] = parseInbound(evento("w1", "quanto costa?"));
-  assert.deepEqual(m, { messageId: "w1", phoneNumberId: "PN1", from: "+393331112222", contactName: "Anna", text: "quanto costa?", type: "text" });
+  assert.deepEqual(m, { messageId: "w1", phoneNumberId: "PN1", from: "+393331112222", contactName: "Anna", text: "quanto costa?", type: "text",
+      lastOutboundAt: null });
 });
 
 test("legge un lotto e scarta i messaggi in uscita", () => {

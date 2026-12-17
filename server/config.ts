@@ -28,6 +28,8 @@ export const config = {
   publicUrl: (process.env.PUBLIC_URL ?? "").replace(/\/+$/, ""),
   jobIntervalMinutes: num("JOB_INTERVAL_MINUTES", 60),
   retentionDays: num("MESSAGES_RETENTION_DAYS", 90),
+  // Dopo che una persona scrive dall'app WhatsApp Business, l'assistente tace su quella chat per queste ore.
+  humanPauseHours: num("HUMAN_PAUSE_HOURS", 12),
 };
 
 /** Controlla le variabili indispensabili all'avvio: meglio fermarsi subito che fallire più tardi. */
