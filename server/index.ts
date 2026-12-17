@@ -70,6 +70,18 @@ async function start() {
 
   // Colonne aggiunte dopo il primo rilascio: idempotente, vale anche per il database di produzione.
   await pool.query("ALTER TABLE tenants ADD COLUMN IF NOT EXISTS kapso_webhook_secret text");
+  await pool.query("ALTER TABLE handoffs ADD COLUMN IF NOT EXISTS analizzato_at timestamptz");
+  await pool.query(`CREATE TABLE IF NOT EXISTS proposte (
+    id serial PRIMARY KEY,
+    tenant_id integer NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    handoff_id integer REFERENCES handoffs(id) ON DELETE SET NULL,
+    domanda text NOT NULL,
+    risposta text NOT NULL,
+    nota text NOT NULL DEFAULT '',
+    esempio text NOT NULL DEFAULT '',
+    stato text NOT NULL DEFAULT 'proposta',
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`);
 
   startJobs();
   app.listen(config.port, "0.0.0.0", () => {

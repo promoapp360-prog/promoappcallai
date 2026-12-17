@@ -10,6 +10,7 @@ import {
   leads,
   messages,
   PASSWORD_MIN,
+  proposte,
   tenantInputSchema,
   tenants,
 } from "../../shared/schema.js";
@@ -23,6 +24,8 @@ import {
 } from "../auth.js";
 import { resumeBot, sendManualReply, WindowClosedError } from "../conversation.js";
 import { isWithinWindow } from "../window.js";
+import { approvaProposta } from "../learning.js";
+import { computeStats, generaReport, ultimoReport } from "../analytics.js";
 
 export const adminRouter = Router();
 adminRouter.use(express.json({ limit: "256kb" }));
@@ -97,6 +100,58 @@ adminRouter.get("/summary", async (_req, res) => {
   const [h] = await db.select({ n: sql<number>`count(*)::int` }).from(handoffs).where(eq(handoffs.stato, "aperto"));
   const [t] = await db.select({ n: sql<number>`count(*)::int` }).from(tenants);
   res.json({ leadNuovi: l.n, passaggiAperti: h.n, clienti: t.n });
+});
+
+// ---------- Da imparare (proposte dallo staff) ----------
+
+adminRouter.get("/proposte", async (req, res) => {
+  const stato = z.enum(["proposta", "approvata", "scartata"]).catch("proposta").parse(req.query.stato);
+  const rows = await db
+    .select({ p: proposte, tenantNome: tenants.nome })
+    .from(proposte)
+    .innerJoin(tenants, eq(tenants.id, proposte.tenantId))
+    .where(eq(proposte.stato, stato))
+    .orderBy(desc(proposte.createdAt))
+    .limit(200);
+  res.json(rows.map((r) => ({ ...r.p, tenantNome: r.tenantNome })));
+});
+
+adminRouter.post("/proposte/:id/approva", async (req, res) => {
+  const pid = id(req);
+  try {
+    const body = z.object({ domanda: z.string(), risposta: z.string() }).parse(req.body);
+    const row = pid ? await approvaProposta(pid, body) : null;
+    if (!row) return void res.status(404).json({ error: "Proposta non trovata" });
+    res.json(row);
+  } catch (e) {
+    bad(res, e);
+  }
+});
+
+adminRouter.post("/proposte/:id/scarta", async (req, res) => {
+  const pid = id(req);
+  const [row] = pid ? await db.update(proposte).set({ stato: "scartata" }).where(eq(proposte.id, pid)).returning() : [];
+  if (!row) return void res.status(404).json({ error: "Proposta non trovata" });
+  res.json(row);
+});
+
+// ---------- Analisi ----------
+
+const giorniParam = (v: unknown) => z.coerce.number().int().min(1).max(365).catch(30).parse(v);
+
+adminRouter.get("/tenants/:id/analisi", async (req, res) => {
+  const tid = id(req);
+  if (!tid) return void res.status(404).json({ error: "Cliente non trovato" });
+  const [stats, report] = await Promise.all([computeStats(tid, giorniParam(req.query.giorni)), ultimoReport(tid)]);
+  res.json({ stats, report });
+});
+
+adminRouter.post("/tenants/:id/analisi/ai", async (req, res) => {
+  const tid = id(req);
+  if (!tid) return void res.status(404).json({ error: "Cliente non trovato" });
+  const report = await generaReport(tid, giorniParam(req.body?.giorni));
+  if (!report) return void res.status(502).json({ error: "Analisi non riuscita, riprova tra poco." });
+  res.json(report);
 });
 
 // ---------- Categorie ----------

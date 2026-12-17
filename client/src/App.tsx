@@ -9,6 +9,8 @@ import Contatti from "./pages/Contatti";
 import Passaggi from "./pages/Passaggi";
 import Categorie from "./pages/Categorie";
 import Impostazioni from "./pages/Impostazioni";
+import Imparare from "./pages/Imparare";
+import Analisi from "./pages/Analisi";
 
 interface Me {
   admin: boolean;
@@ -18,6 +20,8 @@ interface Me {
 const NAV = [
   ["/admin", "Clienti"],
   ["/admin/passaggi", "Da gestire"],
+  ["/admin/imparare", "Da imparare"],
+  ["/admin/analisi", "Analisi"],
   ["/admin/contatti", "Contatti"],
   ["/admin/categorie", "Categorie"],
   ["/admin/impostazioni", "Impostazioni"],
@@ -42,7 +46,7 @@ export default function App() {
 
   return (
     <div className="mx-auto min-h-screen max-w-5xl pb-16">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <header className="print:hidden sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="flex items-center justify-between px-4 py-3">
           <span className="font-semibold text-emerald-800">PromoApp AI Call</span>
           <button className="text-sm text-slate-500 hover:text-slate-800" onClick={logout}>
@@ -66,7 +70,7 @@ export default function App() {
       </header>
 
       {me.passwordIniziale && (
-        <div className="mx-4 mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="print:hidden mx-4 mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           Stai usando la password iniziale. <Link href="/admin/impostazioni" className="underline">Cambiala ora</Link>.
         </div>
       )}
@@ -78,6 +82,8 @@ export default function App() {
           <Route path="/admin/clienti/:id">{(p) => <SchedaCliente id={Number(p.id)} />}</Route>
           <Route path="/admin/clienti/:id/conversazioni">{(p) => <Conversazioni tenantId={Number(p.id)} />}</Route>
           <Route path="/admin/passaggi" component={Passaggi} />
+          <Route path="/admin/imparare" component={Imparare} />
+          <Route path="/admin/analisi" component={Analisi} />
           <Route path="/admin/contatti" component={Contatti} />
           <Route path="/admin/categorie" component={Categorie} />
           <Route path="/admin/impostazioni">{() => <Impostazioni onChanged={refresh} />}</Route>

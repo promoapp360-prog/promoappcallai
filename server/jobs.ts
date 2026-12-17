@@ -2,6 +2,7 @@ import { lt, sql } from "drizzle-orm";
 import { db } from "./db.js";
 import { messages } from "../shared/schema.js";
 import { config } from "./config.js";
+import { processHandoffs } from "./learning.js";
 
 /** Pulizia del registro: cancella i messaggi più vecchi del periodo di conservazione. */
 export async function runMaintenance(): Promise<void> {
@@ -17,6 +18,7 @@ export function startJobs(): void {
   const ms = config.jobIntervalMinutes * 60 * 1000;
   const timer = setInterval(() => {
     runMaintenance().catch((e) => console.error("[jobs] errore:", String(e).slice(0, 200)));
+    processHandoffs().catch((e) => console.error("[imparare] errore:", String(e).slice(0, 200)));
   }, ms);
   timer.unref();
 }

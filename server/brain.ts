@@ -51,6 +51,26 @@ export function toMessages(turns: Turn[]): Anthropic.Beta.BetaMessageParam[] {
   return merged.map((t) => ({ role: t.role, content: t.text }));
 }
 
+/** Chiamata singola con risposta strutturata (analisi e proposte). null se non riesce. */
+export async function structured<T extends z.ZodType>(system: string, user: string, schema: T, maxTokens = 4000): Promise<z.infer<T> | null> {
+  try {
+    const response = await getClient().beta.messages.parse({
+      model: config.claudeModel,
+      max_tokens: maxTokens,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system,
+      messages: [{ role: "user", content: user }],
+      output_config: { effort: "medium", format: betaZodOutputFormat(schema) },
+    });
+    if (response.stop_reason === "refusal") return null;
+    return (response.parsed_output as z.infer<T>) ?? null;
+  } catch (error) {
+    console.error("[analisi] errore:", String(error).slice(0, 300));
+    return null;
+  }
+}
+
 export async function decide(input: PromptInput, turns: Turn[]): Promise<BrainResult> {
   const messages = toMessages(turns);
   if (!messages.length || messages[messages.length - 1].role !== "user") {

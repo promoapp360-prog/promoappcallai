@@ -68,6 +68,8 @@ Quando l'assistente risponde, il cliente vede subito le spunte blu e "sta scrive
 
 Se l'assistente passa una domanda a una persona, avvisa il titolare: con "Prima lo staff" continua a rispondere alle altre domande finché non scrivete voi; con "Subito" la chat resta in pausa finché non la riattivate dal pannello (Conversazioni → "Riattiva l'assistente").
 
+Nel pannello, **Da imparare** raccoglie le risposte che date voi alle domande passate dall'assistente: approvatele e diventano domande frequenti della scheda. **Analisi** mostra i numeri del cliente (attività, contatti, errori) e prepara un rapporto da stampare o salvare in PDF per il cliente.
+
 ## 7. Attiva e prova
 
 **Pannello → scheda → "Assistente attivo" acceso → Salva.**

@@ -137,6 +137,26 @@ export const handoffs = pgTable("handoffs", {
   stato: text("stato", { enum: ["aperto", "chiuso"] }).notNull().default("aperto"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   closedAt: timestamp("closed_at", { withTimezone: true }),
+  // Quando il sistema ha già letto le risposte dello staff a questo passaggio per proporre nuove risposte.
+  analizzatoAt: timestamp("analizzato_at", { withTimezone: true }),
+});
+
+/**
+ * Risposte imparate dallo staff: l'assistente le propone, il titolare le approva (diventano domande
+ * frequenti della scheda), le modifica o le scarta. Nulla entra nella scheda senza approvazione.
+ */
+export const proposte = pgTable("proposte", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  handoffId: integer("handoff_id").references(() => handoffs.id, { onDelete: "set null" }),
+  domanda: text("domanda").notNull(),
+  risposta: text("risposta").notNull(),
+  nota: text("nota").notNull().default(""), // avviso: sembra un caso particolare, prezzo da verificare…
+  esempio: text("esempio").notNull().default(""), // la domanda del cliente, così come l'ha scritta
+  stato: text("stato", { enum: ["proposta", "approvata", "scartata"] }).notNull().default("proposta"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export type Tenant = typeof tenants.$inferSelect;
@@ -144,6 +164,7 @@ export type Contact = typeof contacts.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Lead = typeof leads.$inferSelect;
 export type Handoff = typeof handoffs.$inferSelect;
+export type Proposta = typeof proposte.$inferSelect;
 export type CategoryTemplate = typeof categoryTemplates.$inferSelect;
 
 // ---------- Validazione input pannello ----------
