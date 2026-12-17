@@ -44,3 +44,12 @@ test("ignora eventi senza messaggio o senza numero", () => {
   assert.deepEqual(parseInbound({ conversation: {} }), []);
   assert.deepEqual(parseInbound(null), []);
 });
+
+test("più secret: basta che la firma corrisponda a uno", async () => {
+  const { verifyAnySignature } = await import("../server/kapso.js");
+  const raw = Buffer.from('{"x":1}');
+  const firma = crypto.createHmac("sha256", "secret-del-379").update(raw).digest("hex");
+  assert.equal(verifyAnySignature(raw, firma, ["secret-sandbox", "secret-del-379"]), true);
+  assert.equal(verifyAnySignature(raw, firma, ["secret-sandbox", "altro"]), false);
+  assert.equal(verifyAnySignature(raw, firma, []), false);
+});

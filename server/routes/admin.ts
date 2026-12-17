@@ -124,22 +124,31 @@ adminRouter.put("/categories/:key", async (req, res) => {
 
 // ---------- Clienti ----------
 
+/** Il secret del webhook non torna mai al browser: solo se è impostato. */
+function pubblico<T extends { kapsoWebhookSecret: string | null }>(row: T) {
+  const { kapsoWebhookSecret, ...resto } = row;
+  return { ...resto, haSecretWebhook: !!kapsoWebhookSecret };
+}
+
 adminRouter.get("/tenants", async (_req, res) => {
-  res.json(await db.select().from(tenants).orderBy(asc(tenants.nome)));
+  res.json((await db.select().from(tenants).orderBy(asc(tenants.nome))).map(pubblico));
 });
 
 adminRouter.get("/tenants/:id", async (req, res) => {
   const tid = id(req);
   const [row] = tid ? await db.select().from(tenants).where(eq(tenants.id, tid)) : [];
   if (!row) return void res.status(404).json({ error: "Cliente non trovato" });
-  res.json(row);
+  res.json(pubblico(row));
 });
 
 adminRouter.post("/tenants", async (req, res) => {
   try {
-    const input = tenantInputSchema.parse(req.body);
-    const [row] = await db.insert(tenants).values(input).returning();
-    res.status(201).json(row);
+    const { kapsoWebhookSecret, ...input } = tenantInputSchema.parse(req.body);
+    const [row] = await db
+      .insert(tenants)
+      .values({ ...input, kapsoWebhookSecret: kapsoWebhookSecret || null })
+      .returning();
+    res.status(201).json(pubblico(row));
   } catch (e) {
     if (isUniqueViolation(e)) return void res.status(409).json({ error: "Slug o numero WhatsApp già usati" });
     bad(res, e);
@@ -150,14 +159,14 @@ adminRouter.put("/tenants/:id", async (req, res) => {
   const tid = id(req);
   if (!tid) return void res.status(404).json({ error: "Cliente non trovato" });
   try {
-    const input = tenantInputSchema.parse(req.body);
+    const { kapsoWebhookSecret, ...input } = tenantInputSchema.parse(req.body);
     const [row] = await db
       .update(tenants)
-      .set({ ...input, updatedAt: new Date() })
+      .set({ ...input, ...(kapsoWebhookSecret ? { kapsoWebhookSecret } : {}), updatedAt: new Date() })
       .where(eq(tenants.id, tid))
       .returning();
     if (!row) return void res.status(404).json({ error: "Cliente non trovato" });
-    res.json(row);
+    res.json(pubblico(row));
   } catch (e) {
     if (isUniqueViolation(e)) return void res.status(409).json({ error: "Slug o numero WhatsApp già usati" });
     bad(res, e);

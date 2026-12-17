@@ -41,7 +41,6 @@ export function assertConfig(): void {
   const optional: Array<[string, string]> = [
     ["ANTHROPIC_API_KEY", process.env.ANTHROPIC_API_KEY ?? ""],
     ["KAPSO_API_KEY", config.kapsoApiKey],
-    ["KAPSO_WEBHOOK_SECRET", config.kapsoWebhookSecret],
     ["SMTP_PASS", config.smtp.pass],
   ];
   for (const [name, value] of optional) {

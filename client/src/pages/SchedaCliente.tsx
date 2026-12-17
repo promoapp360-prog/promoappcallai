@@ -11,8 +11,11 @@ interface Form {
   attivo: boolean;
   kapsoPhoneNumberId: string;
   notifyEmail: string;
+  kapsoWebhookSecret: string; // vuoto = non cambiare
   scheda: Scheda;
 }
+
+type TenantPubblico = Omit<Tenant, "kapsoWebhookSecret"> & { haSecretWebhook: boolean };
 
 const slugify = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -23,14 +26,16 @@ export default function SchedaCliente({ id }: { id: number | null }) {
   const [form, setForm] = useState<Form | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [haSecret, setHaSecret] = useState(false);
 
   useEffect(() => {
     api<CategoryTemplate[]>("/categories").then(setCategorie).catch(() => undefined);
     if (id === null) {
-      setForm({ nome: "", slug: "", categoria: "generico", attivo: true, kapsoPhoneNumberId: "", notifyEmail: "", scheda: schedaVuota() });
+      setForm({ nome: "", slug: "", categoria: "generico", attivo: true, kapsoPhoneNumberId: "", notifyEmail: "", kapsoWebhookSecret: "", scheda: schedaVuota() });
     } else {
-      api<Tenant>(`/tenants/${id}`)
-        .then((t) =>
+      api<TenantPubblico>(`/tenants/${id}`)
+        .then((t) => {
+          setHaSecret(t.haSecretWebhook);
           setForm({
             nome: t.nome,
             slug: t.slug,
@@ -38,9 +43,10 @@ export default function SchedaCliente({ id }: { id: number | null }) {
             attivo: t.attivo,
             kapsoPhoneNumberId: t.kapsoPhoneNumberId ?? "",
             notifyEmail: t.notifyEmail,
+            kapsoWebhookSecret: "",
             scheda: normalizza(t.scheda),
-          }),
-        )
+          });
+        })
         .catch((e) => setMsg({ ok: false, text: e.message }));
     }
   }, [id]);
@@ -63,10 +69,12 @@ export default function SchedaCliente({ id }: { id: number | null }) {
     try {
       const body = { ...form, slug: form.slug || slugify(form.nome) };
       if (id === null) {
-        const t = await api<Tenant>("/tenants", { body });
+        const t = await api<TenantPubblico>("/tenants", { body });
         navigate(`/admin/clienti/${t.id}`);
       } else {
-        await api(`/tenants/${id}`, { method: "PUT", body });
+        const t = await api<TenantPubblico>(`/tenants/${id}`, { method: "PUT", body });
+        setHaSecret(t.haSecretWebhook);
+        setForm({ ...form, kapsoWebhookSecret: "" });
       }
       setMsg({ ok: true, text: "Scheda salvata." });
     } catch (err) {
@@ -104,6 +112,18 @@ export default function SchedaCliente({ id }: { id: number | null }) {
         <div>
           <label className="label">ID numero WhatsApp (phone_number_id)</label>
           <input className="input" value={form.kapsoPhoneNumberId} onChange={(e) => set("kapsoPhoneNumberId", e.target.value)} />
+        </div>
+        <div>
+          <label className="label">Secret del webhook Kapso</label>
+          <input
+            className="input"
+            type="password"
+            autoComplete="off"
+            placeholder={haSecret ? "Impostato. Lascia vuoto per non cambiarlo" : "Incolla qui il secret (··· → Copy secret)"}
+            value={form.kapsoWebhookSecret}
+            onChange={(e) => set("kapsoWebhookSecret", e.target.value)}
+          />
+          <p className="mt-1 text-xs text-slate-500">{haSecret ? "✓ Secret salvato" : "Nessun secret salvato per questo numero"}</p>
         </div>
         <div>
           <label className="label">Email per gli avvisi al titolare</label>

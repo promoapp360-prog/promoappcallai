@@ -12,6 +12,11 @@ export function verifySignature(rawBody: Buffer, signature: string | undefined, 
   return crypto.timingSafeEqual(expected, Buffer.from(sig, "hex"));
 }
 
+/** Vero se la firma corrisponde ad almeno uno dei secret (uno per ogni webhook/numero). */
+export function verifyAnySignature(rawBody: Buffer, signature: string | undefined, secrets: string[]): boolean {
+  return secrets.some((s) => verifySignature(rawBody, signature, s));
+}
+
 // ---------- Lettura dei messaggi in arrivo ----------
 
 export interface InboundMessage {

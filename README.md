@@ -28,7 +28,7 @@ Indirizzo: `/admin`. Si entra con la sola password: quella iniziale è `promoapp
 
 ## Variabili d'ambiente (Secrets)
 
-Vedi `.env.example`. Indispensabili: `DATABASE_URL`, `SESSION_SECRET`. Per l'assistente: `ANTHROPIC_API_KEY`, `KAPSO_API_KEY`, `KAPSO_WEBHOOK_SECRET`. Per le email: `SMTP_*`. Facoltative: `AI_MODEL`, `AI_EFFORT`, `PUBLIC_URL`, `JOB_INTERVAL_MINUTES` (predefinito 60), `MESSAGES_RETENTION_DAYS` (predefinito 90).
+Vedi `.env.example`. Indispensabili: `DATABASE_URL`, `SESSION_SECRET`. Per l'assistente: `ANTHROPIC_API_KEY`, `KAPSO_API_KEY`. `KAPSO_WEBHOOK_SECRET` è facoltativo: i secret dei webhook si salvano nella scheda di ogni cliente. Per le email: `SMTP_*`. Facoltative: `AI_MODEL`, `AI_EFFORT`, `PUBLIC_URL`, `JOB_INTERVAL_MINUTES` (predefinito 60), `MESSAGES_RETENTION_DAYS` (predefinito 90).
 
 ## Comandi
 
@@ -43,17 +43,18 @@ npm run check && npm test        # controllo tipi e test
 
 ## Collegare un numero WhatsApp
 
+Procedura completa, passo per passo: **[GUIDA_ATTIVAZIONE.md](GUIDA_ATTIVAZIONE.md)**. In breve:
+
 1. Nel pannello del fornitore WhatsApp crea un webhook **del numero** (non di progetto) con:
    - URL: `https://<indirizzo-del-servizio>/webhook/kapso`
-   - evento: `whatsapp.message.received`, payload versione `v2`
-   - un segreto, da copiare nel Secret `KAPSO_WEBHOOK_SECRET`
-2. Nel pannello admin, nella scheda del cliente, inserisci il `phone_number_id` del numero.
+   - eventi: `whatsapp.message.received` e `whatsapp.message.sent`, payload versione `v2`
+2. Nel pannello admin, nella scheda del cliente, inserisci il `phone_number_id` del numero e il **secret del webhook** (ogni webhook ha il suo).
 
 ## Deploy
 
 **Reserved VM** (la più piccola basta: 0,5 GiB di RAM). Serve un processo sempre attivo, perché la risposta viene elaborata dopo aver confermato il webhook entro 10 secondi. L'unico controllo automatico (pulizia del registro e delle sessioni scadute) gira ogni `JOB_INTERVAL_MINUTES`.
 
-Rilascio: CI verde su `main` → su Replit, pannello Git → Pull → `npm run db:push` se lo schema è cambiato → Republish.
+Rilascio: CI verde su `main` → su Replit, Shell: `git fetch origin && git reset --hard origin/main` → `npm run db:push` se lo schema è cambiato → Republish.
 
 ## Fase 2 (preparata, non attiva)
 

@@ -66,6 +66,8 @@ export const tenants = pgTable("tenants", {
   categoria: text("categoria").notNull().default("generico"),
   attivo: boolean("attivo").notNull().default(true),
   kapsoPhoneNumberId: text("kapso_phone_number_id").unique(),
+  // Secret del webhook Kapso di questo numero (ogni webhook ha il suo). Mai restituito dal pannello.
+  kapsoWebhookSecret: text("kapso_webhook_secret"),
   notifyEmail: text("notify_email").notNull().default(""),
   bookingAdapter: text("booking_adapter"), // fase 2
   scheda: jsonb("scheda").$type<Scheda>().notNull(),
@@ -161,6 +163,8 @@ export const tenantInputSchema = z.object({
     .nullable()
     .default(null),
   notifyEmail: z.union([z.literal(""), z.string().trim().email()]).default(""),
+  // Vuoto = lascia quello già salvato.
+  kapsoWebhookSecret: z.string().trim().max(200).optional().default(""),
   scheda: schedaSchema,
 });
 export type TenantInput = z.infer<typeof tenantInputSchema>;
