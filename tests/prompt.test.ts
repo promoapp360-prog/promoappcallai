@@ -20,7 +20,7 @@ test("i dati mancanti sono segnalati, mai inventati", () => {
 
 test("il prompt contiene le regole fisse e quelle del titolare", () => {
   const p = buildSystemPrompt({ nomeAttivita: "Da Gino", categoria: "Ristorante", istruzioniCategoria: "Allergeni solo da scheda", scheda });
-  for (const atteso of ["fuori_tema", "passa_a_persona", "raccogli_contatto", "NON puoi prenotare", "Non nominare le tecnologie", "Non parlare dei concorrenti", "Allergeni solo da scheda"]) {
+  for (const atteso of ["fuori_tema", "passa_a_persona", "raccogli_contatto", "NON puoi prenotare", "Non nominare le tecnologie", "Non parlare dei concorrenti", "Allergeni solo da scheda", "Bella domanda"]) {
     assert.ok(p.includes(atteso), `manca: ${atteso}`);
   }
 });
